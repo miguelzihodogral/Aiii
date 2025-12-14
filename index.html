@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>GARIMPO – Sites feios de micros por perto</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#111;--card:#1e1e1e;--accent:#00ffc8;--text:#eee;--bad:#ff3c3c;
+  font-family:system-ui,sans-serif;
+}
+body{margin:0;background:var(--bg);color:var(--text);}
+header{padding:1.2rem;display:flex;gap:.8rem;align-items:center;}
+input[type=text]{flex:1;padding:.6rem 1rem;border:none;border-radius:4px;font-size:1rem;}
+button{padding:.6rem 1.2rem;border:none;border-radius:4px;background:var(--accent);color:#000;font-weight:700;cursor:pointer;}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem;padding:1rem;}
+.card{background:var(--card);border-radius:6px;padding:1rem;display:flex;flex-direction:column;}
+.card h3{margin:.2rem 0 .6rem;font-size:1.1rem;}
+.card .site{color:var(--accent);word-break:break-all;font-size:.85rem;margin-bottom:.4rem;}
+.card .status{display:inline-block;padding:.2rem .5rem;border-radius:4px;font-size:.75rem;font-weight:600;}
+.ok{background:#264653;color:#fff;}
+.ruim{background:var(--bad);}
+.card button{margin-top:auto;align-self:flex-start;}
+</style>
+</head>
+<body>
+<header>
+  <input id="query" placeholder="Busca: pizzaria, salão, chaveiro…">
+  <button onclick="buscar()">Buscar</button>
+</header>
+<div id="cards"></div>
+
+<script>
+const KEY = 'AIzaSyB6rRI6bc_KR9Ybh4QDIDxYY6blrmQCoy4';
+let service;
+
+function initMap(){
+  const map = new google.maps.Map(document.createElement('div'));
+  service = new google.maps.places.PlacesService(map);
+}
+async function buscar(){
+  const q = document.getElementById('query').value.trim();
+  if(!q){alert('Digite algo');return;}
+  document.getElementById('cards').innerHTML='<p style=padding:1rem>Procurando…</p>';
+  navigator.geolocation.getCurrentPosition(pos=>{
+    service.nearbySearch({
+      location:new google.maps.LatLng(pos.coords.latitude,pos.coords.longitude),
+      radius:5000,
+      keyword:q,
+      type:['establishment']
+    },(res,status)=>{
+      if(status!=='OK'){alert('Erro Maps');return;}
+      processa(res);
+    });
+  },err=>alert('Permita localização'));
+}
+async function processa(lugares){
+  const cards = document.getElementById('cards'); cards.innerHTML='';
+  for(const p of lugares){
+    const det = await detalhes(p.place_id);
+    if(!det.website) continue;
+    const feio = await siteFeio(det.website);
+    cards.appendChild(criaCard(det,feio));
+  }
+}
+function detalhes(id){
+  return new Promise(res=>{
+    service.getDetails({placeId:id,fields:['name','website','formatted_phone_number','url']},(place,status)=>{
+      res(status==='OK'?place:{});
+    });
+  });
+}
+async function siteFeio(url){
+  try{
+    const r = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`);
+    const txt = await r.text();
+    // heurística rápida
+    if(txt.includes('Under Construction')||
+       txt.includes('Em breve')||
+       txt.includes('Just another WordPress')||
+       txt.includes('<title></title>')||
+       txt.length<500) return true;
+    return false;
+  }catch{ { return true; }
+}
+function criaCard(place,feio){
+  const c=document.createElement('div');c.className='card';
+  c.innerHTML=`
+    <h3>${place.name}</h3>
+    <a class=site href=${place.website} target=_blank>${place.website}</a>
+    <span class="status ${feio?'ruim':'ok'}">${feio?'SITE FEIO':'SITE OK'}</span>
+    <button onclick='copiar("${place.name}","${place.website}")'>Copiar pitch</button>
+  `;
+  return c;
+}
+function copiar(nome,site){
+  const txt = `Oi ${nome}, vi que o site ${site} está bem antigo. Em 48 h entrego um novo site no ar, sem entrada.`;
+  navigator.clipboard.writeText(txt);
+  alert('Pitch copiado!');
+}
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=${KEY}&libraries=places&callback=initMap"></script>
+</body>
+</html>
+
